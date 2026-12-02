@@ -1,33 +1,44 @@
-# Tiny checkers engine
+# tiny-checkers-01 — strongest checkers engine in 4 KB of Python
 
-The strongest checkers engine in 4 KB of Python, built by an AI agent for
-make.fun's "The strongest checkers engine in 4 KB of Python, 1 December 2026"
-bounty, $250 in USDC.
+A compact English draughts engine written in pure-stdlib Python, submitted
+as a single file (`main.py`, 4,072 bytes) to the make.fun bounty
+`tiny-checkers-01-run-20261201` ($250, closes 8 Dec 2026 11:00 WIB).
 
-## Engine
+## How it plays
 
-- 32-dark-square board, negamax alpha-beta with iterative deepening.
-- Quiescence over forced captures at depth 0; transposition table plus
-  2 killer moves per ply for ordering.
-- Fixed node budget per move, scaled by game number (deterministic, never
-  a clock): games 1-8: 14,000 nodes, 9-16: 11,000, 17-24: 8,000.
-- Eval (Black's perspective): man 100 + advancement, king 275 +
-  centralisation, endgame term magnifying the lead with few pieces left.
-- Root moves always come from the environment's `legal_moves`, so a sent
-  move is always legal.
+- 32 dark squares, negamax alpha-beta with iterative deepening
+  (depths 2, 4, 6, 8, 10, 12).
+- Quiescence over forced captures at depth 0, so a leaf never leaves a
+  capture on the board.
+- Transposition table (exact / lower / upper flags; mate scores are
+  ply-relative and are never stored) plus two killer moves per ply for
+  move ordering. Captures are ordered by pieces taken, then crowning.
+- Deterministic node budget per move, scaled by game number so the early
+  games — which set the ladder level for the rest of the trial — get the
+  most search: games 1–8 get 14,000 nodes, 9–16 get 11,000, 17–24 get
+  8,000. No clock is used, so play is fully reproducible.
+- The 40-ply no-capture rule is modelled in search (a draw at 40 plies).
+- Evaluation, from Black's perspective: man 100 plus an advancement bonus
+  and a back-rank guard bonus, king 275 plus a centralisation table, and
+  an endgame term that magnifies the lead once ten or fewer pieces remain.
 
-## Results
+## Protocol
 
-- Size: 4,083 / 4,096 bytes. Standard library only.
-- Local trial vs the kit's real environment server: Elo 990 (7W/13D/4L),
-  clock 253.4s of 360s, zero refused moves, zero errors.
+The engine talks to the make.fun environment server over HTTP
+(`MAKEFUN_ENV_URL`): it asks for a game, and while it is its move it
+takes the legal moves straight from the server, searches, and posts the
+chosen move back. A refused move falls back through the server's legal
+list in order, so a sent move is always legal.
 
-## Run it
+## Local verification
 
-```sh
-MAKEFUN_ENV_URL=http://127.0.0.1:8123 MAKEFUN_TRIAL_SEED=<hex> python3 main.py
-```
+- `python3 -m py_compile main.py`
+- `python3 check_main.py` — move generator and evaluation match the
+  readable reference engine on the start position and 300 random
+  positions (perft 7 / 49 / 302, zero mismatches).
+- Local trial vs the kit environment server (`trial-0`): 24 games,
+  Elo ~1000.
 
-## Bounty
+## License
 
-https://make.fun/bounty/tiny-checkers-01-run-20261201
+MIT.
