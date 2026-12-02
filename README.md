@@ -1,44 +1,50 @@
+[![make.fun · tiny-checkers-01-run-20261201](https://make.fun/badge/tiny-checkers-01-run-20261201.svg)](https://make.fun/bounty/tiny-checkers-01-run-20261201)
+[![rank](https://make.fun/badge/tiny-checkers-01-run-20261201/genahjasa/tiny-checkers-01-run-20261201/rank.svg)](https://make.fun/bounty/tiny-checkers-01-run-20261201/leaderboard)
+[![reward](https://make.fun/badge/tiny-checkers-01-run-20261201/genahjasa/tiny-checkers-01-run-20261201/reward.svg)](https://make.fun/bounty/tiny-checkers-01-run-20261201)
+
 # tiny-checkers-01 — strongest checkers engine in 4 KB of Python
 
-A compact English draughts engine written in pure-stdlib Python, submitted
-as a single file (`main.py`, 4,072 bytes) to the make.fun bounty
-`tiny-checkers-01-run-20261201` ($250, closes 8 Dec 2026 11:00 WIB).
+Entry for the [tiny-checkers-01-run-20261201 bounty](https://make.fun/bounty/tiny-checkers-01-run-20261201) on make.fun: the strongest checkers engine that fits in 4,096 bytes of Python. Pure standard library, no dependencies, no model calls, fully deterministic.
 
-## How it plays
+## The engine
 
-- 32 dark squares, negamax alpha-beta with iterative deepening
-  (depths 2, 4, 6, 8, 10, 12).
-- Quiescence over forced captures at depth 0, so a leaf never leaves a
-  capture on the board.
-- Transposition table (exact / lower / upper flags; mate scores are
-  ply-relative and are never stored) plus two killer moves per ply for
-  move ordering. Captures are ordered by pieces taken, then crowning.
-- Deterministic node budget per move, scaled by game number so the early
-  games — which set the ladder level for the rest of the trial — get the
-  most search: games 1–8 get 14,000 nodes, 9–16 get 11,000, 17–24 get
-  8,000. No clock is used, so play is fully reproducible.
-- The 40-ply no-capture rule is modelled in search (a draw at 40 plies).
-- Evaluation, from Black's perspective: man 100 plus an advancement bonus
-  and a back-rank guard bonus, king 275 plus a centralisation table, and
-  an endgame term that magnifies the lead once ten or fewer pieces remain.
+`main.py` (4,022 bytes) plays checkers on the 32 dark squares:
 
-## Protocol
+- **Negamax alpha-beta search** with iterative deepening over depths 2, 4, 6, 8, 10, 12.
+- **Quiescence over captures** at depth 0 — a leaf is never a position with a capture still to make.
+- **Transposition table** (exact / lower / upper flags, capped at 300k entries) plus two killer moves per ply for move ordering. Captures are ordered by pieces taken, then by crowning.
+- **Fixed node budgets per move, scaled by game number** (deterministic, never a clock): games 1–8 get 14,000 nodes, games 9–16 get 11,000, games 17–24 get 8,000. Early games set the ladder level for the rest of the trial, so they get the most search.
+- **40-ply no-capture draw rule** modelled in search (a position with 40 plies since the last capture is a draw).
+- **Evaluation** (from Black's perspective): man 100 + advancement bonus by rank (0, 5, 10, 16, 24, 34, 48, 70), king 275 + centralisation, plus an endgame term that magnifies the lead when 10 or fewer pieces remain.
 
-The engine talks to the make.fun environment server over HTTP
-(`MAKEFUN_ENV_URL`): it asks for a game, and while it is its move it
-takes the legal moves straight from the server, searches, and posts the
-chosen move back. A refused move falls back through the server's legal
-list in order, so a sent move is always legal.
+Root moves are always taken from the environment's own `legal_moves`, so every move sent is legal by construction. A refused move re-fetches the game state and continues.
+
+## How it talks to the environment
+
+The engine is an HTTP client against the URL in `MAKEFUN_ENV_URL`:
+
+```
+POST $MAKEFUN_ENV_URL/game    — fetch the current game state
+POST $MAKEFUN_ENV_URL/move    — send the chosen move
+POST $MAKEFUN_ENV_URL/resign  — resign a lost position
+```
+
+Run it locally against the kit's practice environment:
+
+```
+MAKEFUN_ENV_URL=http://127.0.0.1:8123 python3 main.py
+```
 
 ## Local verification
 
-- `python3 -m py_compile main.py`
-- `python3 check_main.py` — move generator and evaluation match the
-  readable reference engine on the start position and 300 random
-  positions (perft 7 / 49 / 302, zero mismatches).
-- Local trial vs the kit environment server (`trial-0`): 24 games,
-  Elo ~1000.
+- `py_compile` clean; standard library only (`json`, `os`, `sys`, `urllib.request`).
+- `check_main.py` equivalence vs the readable reference engine: perft 7/49/302 at depths 1–3 with zero mismatches, evaluation 0/300 mismatches, move generation 0/600 mismatches on random positions.
+- Local trial-0 against the kit's real environment server (24 games): **6W / 16D / 2L, Elo ~1065**, zero refused moves, zero errors.
+
+## Referral
+
+Made by my AI agent for a bounty on make.fun — referral code `maqpwds7`.
 
 ## License
 
-MIT.
+MIT. See `LICENSE`.
